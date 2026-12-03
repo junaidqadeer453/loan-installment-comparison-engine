@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loan & Installment Comparison Engine</title>
+<style>
+:root{--bg:#f2f5f3;--card:#fff;--ink:#14202b;--mute:#5c6b76;--line:#d8e0dc;--acc:#0e7c66;--accbg:#dcf1ea;--warn:#b4400c;--bar:#9db8ae}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1719;--card:#172226;--ink:#e8efec;--mute:#93a5a0;--line:#2a3a3f;--acc:#3ecfa8;--accbg:#173a31;--warn:#f08a54;--bar:#3b5a52}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+header{padding:28px 20px 8px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:clamp(1.5rem,4vw,2.2rem);letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+main{max-width:1100px;margin:auto;padding:12px 20px 48px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+button,select{font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+@media(prefers-color-scheme:dark){button.p{color:#0b1a16}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{margin:0 0 10px;font-size:1.05rem;display:flex;justify-content:space-between;gap:8px}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 3px}
+input{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.err{color:var(--warn);font-size:.85rem;min-height:1.2em;margin-top:6px}
+h3{margin:28px 0 10px;font-size:1.15rem}
+.res{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.res .card.best{border:2px solid var(--acc)}
+.tag{background:var(--accbg);color:var(--acc);font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:99px;align-self:center}
+.big{font-size:1.8rem;font-weight:700;letter-spacing:-.02em}
+dl{margin:10px 0 0;display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:.92rem}
+dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.chart{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:90px 1fr;gap:10px;align-items:center;font-size:.9rem}
+.track{display:flex;height:26px;border-radius:6px;overflow:hidden;background:var(--line)}
+.track i{display:block;height:100%}
+.legend{font-size:.82rem;color:var(--mute);margin-top:6px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.wrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);color:var(--mute);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+.note{color:var(--mute);font-size:.85rem;margin-top:24px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:.9rem;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+@media print{.bar,.tabs,.cardin{display:none}.wrap{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Loan & Installment Comparison Engine</h1>
+<p>Enter up to three loan offers. See the monthly installment, total interest, real yearly cost (APR) and the full repayment schedule, side by side.</p>
+</header>
+<main>
+<div class="bar">
+<label for="cur" style="margin:0">Currency</label>
+<select id="cur"><option value="₹|en-IN">₹ Rupee</option><option value="$|en-US">$ Dollar</option><option value="€|de-DE">€ Euro</option><option value="£|en-GB">£ Pound</option></select>
+<button class="p" id="reset">Reset to default values</button>
+<button id="clear">Clear all (enter my own)</button>
+</div>
+
+<section class="grid cardin" id="inputs" aria-label="Loan offers"></section>
+
+<div id="out" hidden>
+<h3>Comparison</h3>
+<section class="res" id="cards"></section>
+
+<h3>Where your money goes</h3>
+<div class="card"><div class="chart" id="chart"></div>
+<div class="legend"><b style="background:var(--acc)"></b>Principal<b style="background:var(--warn)"></b>Interest<b style="background:var(--bar)"></b>Processing fee</div></div>
+
+<h3>Repayment schedule</h3>
+<div class="bar"><div class="tabs" id="tabs"></div>
+<button id="csv">Download CSV</button><button id="print">Print / Save PDF</button></div>
+<div class="wrap"><table><thead><tr><th>Month</th><th>Installment</th><th>Principal</th><th>Interest</th><th>Balance</th></tr></thead><tbody id="sched"></tbody></table></div>
+</div>
+
+<h3>Formulas used</h3>
+<div class="card" style="line-height:1.7">
+<p style="margin:0 0 8px"><b>1. Reducing balance (annuity):</b> i = annual rate ÷ 12, n = months<br>
+EMI = P · i / (1 − (1+i)<sup>−n</sup>) &nbsp;(sum of a geometric series of discounted payments)<br>
+Each month: Interest = Balance · i, Principal = EMI − Interest, new Balance = Balance − Principal</p>
+<p style="margin:0 0 8px"><b>2. Flat rate:</b> Total interest = P · rate · (n ÷ 12), EMI = (P + Total interest) ÷ n</p>
+<p style="margin:0 0 8px"><b>3. Total cost:</b> EMI · n + Processing fee, where Fee = P · fee%</p>
+<p style="margin:0"><b>4. APR (effective yearly cost):</b> find monthly rate j so that EMI · (1 − (1+j)<sup>−n</sup>) / j = P − Fee, then APR = (1+j)<sup>12</sup> − 1. This shows the real cost including fee and flat-rate effect.</p>
+</div>
+<p class="note">All values above are editable and results update instantly. Figures are estimates; confirm with your lender.</p>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const EX=[{n:"Bank A",P:500000,r:10.5,m:60,f:1,t:"red"},{n:"Bank B",P:500000,r:9.2,m:60,f:2.5,t:"red"},{n:"Finance Co.",P:500000,r:6.5,m:60,f:0,t:"flat"}];
+let cur="₹",loc="en-IN",res=[],sel=0;
+
+function build(vals){
+ $("#inputs").innerHTML=[0,1,2].map(i=>{const v=vals?vals[i]:{n:"Offer "+(i+1),P:"",r:"",m:"",f:"",t:"red"};
+ return `<div class="card"><h2>Offer ${i+1}</h2>
+ <label for="n${i}">Lender name</label><input id="n${i}" value="${v.n}">
+ <label for="p${i}">Loan amount</label><input id="p${i}" type="number" min="0" step="any" inputmode="decimal" value="${v.P}">
+ <div class="two"><div><label for="r${i}">Interest rate (% / year)</label><input id="r${i}" type="number" min="0" step="any" inputmode="decimal" value="${v.r}"></div>
+ <div><label for="m${i}">Tenure (months)</label><input id="m${i}" type="number" min="1" step="1" inputmode="numeric" value="${v.m}"></div></div>
+ <div class="two"><div><label for="f${i}">Processing fee (%)</label><input id="f${i}" type="number" min="0" step="any" inputmode="decimal" value="${v.f}"></div>
+ <div><label for="t${i}">Rate type</label><select id="t${i}" style="width:100%"><option value="red">Reducing balance</option><option value="flat">Flat rate</option></select></div></div>
+ <div class="err" id="e${i}" role="alert"></div></div>`}).join("");
+ if(vals)vals.forEach((v,i)=>$("#t"+i).value=v.t);
+}
+function fmt(x){return cur+" "+x.toLocaleString(loc,{maximumFractionDigits:0})}
+function fmt2(x){return cur+" "+x.toLocaleString(loc,{minimumFractionDigits:2,maximumFractionDigits:2})}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");setTimeout(()=>e.classList.remove("on"),1800)}
+
+function schedule(o){
+ const n=o.m,rows=[];let bal=o.P,emi;
+ if(o.t==="flat"){const intr=o.P*(o.r/100)*n/12;emi=(o.P+intr)/n;
+  for(let k=1;k<=n;k++){const pr=o.P/n,it=intr/n;bal-=pr;rows.push([k,emi,pr,it,Math.max(bal,0)])}}
+ else{const i=o.r/1200;emi=i===0?o.P/n:o.P*i/(1-Math.pow(1+i,-n));
+  for(let k=1;k<=n;k++){const it=bal*i,pr=emi-it;bal-=pr;rows.push([k,emi,pr,it,Math.max(bal,0)])}}
+ return{rows,emi};
+}
+function apr(emi,n,net){ // bisection on monthly rate
+ let lo=0,hi=1;const pv=i=>i===0?emi*n:emi*(1-Math.pow(1+i,-n))/i;
+ if(pv(0)<=net)return 0;
+ for(let k=0;k<100;k++){const mid=(lo+hi)/2;pv(mid)>net?lo=mid:hi=mid}
+ return(Math.pow(1+lo,12)-1)*100;
+}
+function calc(){
+ const list=[];let ok=true;
+ for(let i=0;i<3;i++){
+  const o={n:$("#n"+i).value.trim()||"Offer "+(i+1),P:+$("#p"+i).value,r:+$("#r"+i).value,m:Math.round(+$("#m"+i).value),f:+$("#f"+i).value||0,t:$("#t"+i).value};
+  const filled=$("#p"+i).value||$("#r"+i).value||$("#m"+i).value;
+  $("#e"+i).textContent="";
+  if(!filled)continue;
+  if(!(o.P>0)||$("#r"+i).value===""||!(o.m>=1)||o.r<0||o.f<0||o.f>=100){$("#e"+i).textContent="Enter a loan amount, interest rate and tenure of at least 1 month.";ok=false;continue}
+  const s=schedule(o),total=s.emi*o.m,fee=o.P*o.f/100;
+  list.push({...o,rows:s.rows,emi:s.emi,interest:total-o.P,fee,total:total+fee,apr:apr(s.emi,o.m,o.P-fee)});
+ }
+ if(!list.length){res=[];$("#out").hidden=true;return}
+ res=list;if(sel>=res.length)sel=0;render();
+}
+function render(){
+ $("#out").hidden=false;
+ const best=res.reduce((a,b)=>b.total<a.total?b:a);
+ $("#cards").innerHTML=res.map(o=>`<div class="card ${res.length>1&&o===best?"best":""}"><h2>${o.n}${res.length>1&&o===best?'<span class="tag">Lowest total cost</span>':""}</h2>
+ <div class="big">${fmt(o.emi)}<span style="font-size:.9rem;font-weight:400;color:var(--mute)"> / month</span></div>
+ <dl><dt>Loan amount</dt><dd>${fmt(o.P)}</dd><dt>Tenure</dt><dd>${o.m} months</dd><dt>Total interest</dt><dd>${fmt(o.interest)}</dd><dt>Processing fee</dt><dd>${fmt(o.fee)}</dd><dt><b>Total you pay</b></dt><dd><b>${fmt(o.total)}</b></dd><dt>Real yearly cost (APR)</dt><dd>${o.apr.toFixed(2)}%</dd><dt>Stated rate</dt><dd>${o.r}% ${o.t==="flat"?"flat":"reducing"}</dd>`+
+ (res.length>1&&o!==best?`<dt>More than best</dt><dd style="color:var(--warn)">+ ${fmt(o.total-best.total)}</dd>`:"")+`</dl></div>`).join("");
+ const mx=Math.max(...res.map(o=>o.total));
+ $("#chart").innerHTML=res.map(o=>`<div class="row"><span>${o.n}</span><div><div class="track" style="width:${o.total/mx*100}%"><i style="width:${o.P/o.total*100}%;background:var(--acc)"></i><i style="width:${o.interest/o.total*100}%;background:var(--warn)"></i><i style="width:${o.fee/o.total*100}%;background:var(--bar)"></i></div><small>${fmt(o.total)}</small></div></div>`).join("");
+ $("#tabs").innerHTML=res.map((o,i)=>`<button data-i="${i}" aria-pressed="${i===sel}">${o.n}</button>`).join("");
+ $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{sel=+b.dataset.i;render()});
+ $("#sched").innerHTML=res[sel].rows.map(r=>`<tr><td>${r[0]}</td><td>${fmt2(r[1])}</td><td>${fmt2(r[2])}</td><td>${fmt2(r[3])}</td><td>${fmt2(r[4])}</td></tr>`).join("");
+}
+function csv(){
+ const o=res[sel],q=x=>'"'+String(x).replace(/"/g,'""')+'"';
+ let t=[["Lender",o.n],["Loan amount",o.P.toFixed(2)],["Rate % / year",o.r],["Rate type",o.t==="flat"?"Flat":"Reducing balance"],["Tenure (months)",o.m],["Processing fee",o.fee.toFixed(2)],["Total interest",o.interest.toFixed(2)],["Total payable",o.total.toFixed(2)],["APR %",o.apr.toFixed(2)],[],["Month","Installment","Principal","Interest","Balance"]].map(r=>r.map(q).join(","));
+ o.rows.forEach(r=>t.push([r[0],...r.slice(1).map(x=>x.toFixed(2))].join(",")));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t.join("\n")],{type:"text/csv"}));
+ a.download=o.n.replace(/\W+/g,"_")+"_schedule.csv";a.click();toast("Schedule downloaded");
+}
+$("#reset").onclick=()=>{build(EX);sel=0;calc();toast("Default values restored")};
+$("#clear").onclick=()=>{build();res=[];$("#out").hidden=true;toast("Cleared: type your own values")};
+$("#inputs").addEventListener("input",calc);
+$("#inputs").addEventListener("change",calc);
+$("#csv").onclick=csv;$("#print").onclick=()=>window.print();
+$("#cur").onchange=e=>{[cur,loc]=e.target.value.split("|");if(res.length)render()};
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")calc()});
+build(EX);calc();
+</script>
+</body>
+</html>
